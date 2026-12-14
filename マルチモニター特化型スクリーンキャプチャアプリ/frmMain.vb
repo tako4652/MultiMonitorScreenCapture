@@ -35,11 +35,13 @@ Public Class frmMain
     Private Const ApplicationVersion As String = "0.95"
     Private Const License As String = "2026.12.14 Designed And Programed By T.Asechi Powerd By CodeX And ChatGPT"
 
-    Private Const SplashDispDelay As Integer = 3000
+    Private Const SplashDispDelay As Integer = 5000
     Private Const OpenFolderHotKeyId As Integer = 200
     Private Const BufferResetHotKeyId As Integer = 201
     Private Const ToggleCursorHotKeyId As Integer = 202
     Private Const SelectRegionHotKeyId As Integer = 203
+    Private Const ToggleHelpHotKeyId As Integer = 204
+    Private Const HelpShortcut As Keys = Keys.Control Or Keys.Shift Or Keys.Alt Or Keys.H
     Private cursorShortcut As Keys = Keys.Control Or Keys.Shift Or Keys.Alt Or Keys.G
     Private regionShortcut As Keys = Keys.Control Or Keys.Shift Or Keys.Alt Or Keys.R
     Private appliedCursorShortcut As Keys
@@ -203,16 +205,36 @@ Public Class frmMain
         UpdateTrayStorage()
         lblLicense.Text = License
         ' スプラッシュ画面の表示
+        ShowSplash(True)
+    End Sub
+
+    Private Function BuildSplashShortcuts() As String
         Dim shotcuts As String = String.Join(Environment.NewLine, assignments.Where(Function(a) grid.Rows(a.Key).Visible).Select(Function(a) $"{New KeysConverter().ConvertToString(a.Value.Shortcut)}: {a.Value.DisplayName}"))
         shotcuts &= Environment.NewLine & Environment.NewLine & String.Join(Environment.NewLine, New String() {
             $"{New KeysConverter().ConvertToString(appliedFolderShortcut)}: {lblFolderShortcut.Text}",
             $"{New KeysConverter().ConvertToString(appliedBufferResetShortcut)}: {lblBufferResetShortcut.Text}",
-            $"{If(String.IsNullOrWhiteSpace(txtSwitchMouseCursol.Text), "未割当", txtSwitchMouseCursol.Text)}: {lblSwitchMouseCursol.Text}",
-            $"{If(String.IsNullOrWhiteSpace(TextBox1.Text), "未割当", TextBox1.Text)}: {Label6.Text}"})
-        frmSplash = New frmSplash($"{ApplicationTitle} Version {ApplicationVersion}", License, shotcuts)
+            $"{New KeysConverter().ConvertToString(appliedCursorShortcut)}: {lblSwitchMouseCursol.Text}",
+            $"{New KeysConverter().ConvertToString(appliedRegionShortcut)}: {Label6.Text}"})
+        shotcuts &= Environment.NewLine & Environment.NewLine & $"{New KeysConverter().ConvertToString(HelpShortcut)}: ヘルプ表示／非表示"
+        Return shotcuts
+    End Function
+
+    Private Sub ShowSplash(autoClose As Boolean)
+        frmSplash = New frmSplash($"{ApplicationTitle} Version {ApplicationVersion}", License, BuildSplashShortcuts())
         frmSplash.Show()
         tmrSplash.Interval = SplashDispDelay
-        tmrSplash.Enabled = True
+        tmrSplash.Enabled = autoClose
+    End Sub
+
+    Private Sub ToggleSplash()
+        If busy OrElse shuttingDown Then Return
+        tmrSplash.Stop()
+        If frmSplash IsNot Nothing AndAlso Not frmSplash.IsDisposed Then
+            frmSplash.Close()
+            frmSplash = Nothing
+        Else
+            ShowSplash(False)
+        End If
     End Sub
 
     Private Sub frmMain_Shown(sender As Object, e As EventArgs) Handles MyBase.Shown
@@ -441,7 +463,8 @@ Public Class frmMain
     End Sub
 
     Private Function BuildSettings() As XElement
-        Dim used As New HashSet(Of Keys) From {folderShortcut}
+        Dim used As New HashSet(Of Keys) From {HelpShortcut}
+        If Not used.Add(folderShortcut) Then Throw New ArgumentException("ヘルプ表示キー（Ctrl+Shift+Alt+H）は固定です。別のキーを指定してください。")
         If Not used.Add(bufferResetShortcut) Then Throw New ArgumentException("リセットキーとフォルダを開くキーが重複しています。")
         If Not used.Add(cursorShortcut) OrElse Not used.Add(regionShortcut) Then Throw New ArgumentException("ショートカットが重複しています。")
         Dim root As New XElement("Settings", New XElement("Folder", folder.Text),
@@ -481,7 +504,7 @@ Public Class frmMain
     Private Function RegisterExtraShortcut(id As Integer, key As Keys, box As TextBox) As Boolean
         Dim registered = TryRegisterShortcut(id, key)
         If registered Then activeKeys.Add(id)
-        box.BackColor = If(registered, SystemColors.Window, Color.MistyRose)
+        box.BackColor = If(registered, SystemColors.Control, Color.MistyRose)
         Return registered
     End Function
 
@@ -565,6 +588,11 @@ Public Class frmMain
         ReleaseShortcuts()
         Dim screens = Monitors()
         Dim failures As Integer
+        If TryRegisterShortcut(ToggleHelpHotKeyId, HelpShortcut) Then
+            activeKeys.Add(ToggleHelpHotKeyId)
+        Else
+            failures += 1
+        End If
         For Each row As DataGridViewRow In grid.Rows
             Dim i = row.Index
             Dim item = assignments(i)
@@ -605,7 +633,7 @@ Public Class frmMain
         If folderShortcut <> appliedFolderShortcut Then lblFolderShortcutState.Text = "変更未適用"
         If TryRegisterShortcut(BufferResetHotKeyId, appliedBufferResetShortcut) Then
             activeKeys.Add(BufferResetHotKeyId)
-            txtBufferResetShortcut.BackColor = SystemColors.Window
+            txtBufferResetShortcut.BackColor = SystemColors.Control
         Else
             txtBufferResetShortcut.BackColor = Color.MistyRose
             failures += 1
@@ -648,7 +676,9 @@ Public Class frmMain
                 Return
             End If
             If busy OrElse shuttingDown Then Return
-            If m.WParam.ToInt32() = ToggleCursorHotKeyId Then
+            If m.WParam.ToInt32() = ToggleHelpHotKeyId Then
+                ToggleSplash()
+            ElseIf m.WParam.ToInt32() = ToggleCursorHotKeyId Then
                 chkMouseCursolEnable.Checked = Not chkMouseCursolEnable.Checked
             ElseIf m.WParam.ToInt32() = SelectRegionHotKeyId Then
                 CaptureRegion()
@@ -784,6 +814,8 @@ Public Class frmMain
     End Sub
 
     Protected Overrides Sub OnFormClosed(e As FormClosedEventArgs)
+        tmrSplash.Stop()
+        If frmSplash IsNot Nothing AndAlso Not frmSplash.IsDisposed Then frmSplash.Close()
         screenBuffer.Clear()
         MyBase.OnFormClosed(e)
     End Sub
@@ -803,6 +835,7 @@ Public Class frmMain
     ' スプラッシュ表示終了イベント
     Private Sub tmrSplash_Tick(sender As Object, e As EventArgs) Handles tmrSplash.Tick
         tmrSplash.Enabled = False
-        frmSplash.Close()
+        If frmSplash IsNot Nothing AndAlso Not frmSplash.IsDisposed Then frmSplash.Close()
+        frmSplash = Nothing
     End Sub
 End Class

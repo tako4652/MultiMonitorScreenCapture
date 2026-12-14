@@ -145,6 +145,7 @@ Partial Class frmMain
         '
         'txtFolderShortcut
         '
+        Me.txtFolderShortcut.BackColor = System.Drawing.SystemColors.Control
         Me.txtFolderShortcut.Location = New System.Drawing.Point(76, 3)
         Me.txtFolderShortcut.Name = "txtFolderShortcut"
         Me.txtFolderShortcut.ReadOnly = True
@@ -184,6 +185,7 @@ Partial Class frmMain
         '
         'txtBufferResetShortcut
         '
+        Me.txtBufferResetShortcut.BackColor = System.Drawing.SystemColors.Control
         Me.txtBufferResetShortcut.Location = New System.Drawing.Point(145, 3)
         Me.txtBufferResetShortcut.Name = "txtBufferResetShortcut"
         Me.txtBufferResetShortcut.ReadOnly = True
@@ -224,6 +226,7 @@ Partial Class frmMain
         '
         'txtSwitchMouseCursol
         '
+        Me.txtSwitchMouseCursol.BackColor = System.Drawing.SystemColors.Control
         Me.txtSwitchMouseCursol.Location = New System.Drawing.Point(109, 3)
         Me.txtSwitchMouseCursol.Name = "txtSwitchMouseCursol"
         Me.txtSwitchMouseCursol.ReadOnly = True
@@ -263,6 +266,7 @@ Partial Class frmMain
         '
         'TextBox1
         '
+        Me.TextBox1.BackColor = System.Drawing.SystemColors.Control
         Me.TextBox1.Location = New System.Drawing.Point(62, 3)
         Me.TextBox1.Name = "TextBox1"
         Me.TextBox1.ReadOnly = True

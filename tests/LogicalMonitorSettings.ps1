@@ -69,6 +69,21 @@ $reloaded = $null
 try {
     $form = New-TestForm
     $grid = $formType.GetProperty('grid', $flags).GetValue($form, $null)
+    $helpText = $formType.GetMethod('BuildSplashShortcuts', $flags).Invoke($form, @())
+    Assert ($helpText -match '(\r?\n){2}[^\r\n]*H: ヘルプ表示／非表示$') 'Help shortcut did not follow a blank line.'
+    $helpField = $formType.GetField('frmSplash', $flags)
+    $helpTimer = $formType.GetProperty('tmrSplash', $flags).GetValue($form, $null)
+    $toggleHelp = $formType.GetMethod('ToggleSplash', $flags)
+    Assert $helpTimer.Enabled 'Startup splash lost auto-close.'
+    $startupSplash = $helpField.GetValue($form)
+    $toggleHelp.Invoke($form, @()) | Out-Null
+    Assert ($startupSplash.IsDisposed -and -not $helpTimer.Enabled) 'Toggle did not close startup splash and stop its timer.'
+    $helpMessage = [Windows.Forms.Message]::Create($form.Handle, 0x312, [IntPtr]204, [IntPtr]::Zero)
+    $formType.GetMethod('WndProc', $flags).Invoke($form, @($helpMessage)) | Out-Null
+    $helpSplash = $helpField.GetValue($form)
+    Assert ($null -ne $helpSplash -and $helpSplash.Visible -and -not $helpTimer.Enabled) 'Help hotkey did not open persistent help.'
+    $toggleHelp.Invoke($form, @()) | Out-Null
+    Assert $helpSplash.IsDisposed 'Help hotkey did not close help.'
     $connectedCount = [Windows.Forms.Screen]::AllScreens.Length
     foreach ($row in $grid.Rows) {
         Assert ($row.Visible -eq ($row.Index -le $connectedCount)) 'Monitor table visibility does not match connected count.'
