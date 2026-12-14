@@ -2,34 +2,183 @@
 Imports System.Runtime.InteropServices
 Imports System.Xml.Linq
 
-Public Class Form1
+Public Class frmMain
+
+    Private Delegate Function KeyboardCallback(code As Integer, message As IntPtr, data As IntPtr) As IntPtr
+
     <DllImport("user32.dll", SetLastError:=True)>
     Private Shared Function RegisterHotKey(window As IntPtr, id As Integer, modifiers As UInteger, key As UInteger) As Boolean
     End Function
     <DllImport("user32.dll", SetLastError:=True)>
     Private Shared Function UnregisterHotKey(window As IntPtr, id As Integer) As Boolean
     End Function
+    <DllImport("user32.dll", SetLastError:=True)>
+    Private Shared Function SetWindowsHookEx(id As Integer, callback As KeyboardCallback, moduleHandle As IntPtr, threadId As UInteger) As IntPtr
+    End Function
+    <DllImport("user32.dll")>
+    Private Shared Function UnhookWindowsHookEx(hook As IntPtr) As Boolean
+    End Function
+    <DllImport("user32.dll")>
+    Private Shared Function CallNextHookEx(hook As IntPtr, code As Integer, message As IntPtr, data As IntPtr) As IntPtr
+    End Function
+    <DllImport("user32.dll")>
+    Private Shared Function GetAsyncKeyState(key As Integer) As Short
+    End Function
+    <DllImport("user32.dll")>
+    Private Shared Function GetClipboardSequenceNumber() As UInteger
+    End Function
+    <DllImport("kernel32.dll", CharSet:=CharSet.Unicode)>
+    Private Shared Function GetModuleHandle(name As String) As IntPtr
+    End Function
+
+    Private Const ApplicationTitle As String = "マルチモニター特化型スクリーンキャプチャ　Ver.0.95"
+    Private Const ApplicationVersion As String = "0.95"
+    Private Const License As String = "2026.12.14 Designed And Programed By T.Asechi Powerd By CodeX And ChatGPT"
+
+    Private Const SplashDispDelay As Integer = 3000
+    Private Const OpenFolderHotKeyId As Integer = 200
+    Private Const BufferResetHotKeyId As Integer = 201
+    Private Const ToggleCursorHotKeyId As Integer = 202
+    Private Const SelectRegionHotKeyId As Integer = 203
+    Private cursorShortcut As Keys = Keys.Control Or Keys.Shift Or Keys.Alt Or Keys.G
+    Private regionShortcut As Keys = Keys.Control Or Keys.Shift Or Keys.Alt Or Keys.R
+    Private appliedCursorShortcut As Keys
+    Private appliedRegionShortcut As Keys
 
     Private ReadOnly activeKeys As New HashSet(Of Integer)()
     Private ReadOnly assignments As New Dictionary(Of Integer, MonitorAssignment)()
     Private updatingGrid As Boolean
-    Private ReadOnly settingsPath As String = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MultiMonitorCapture", "settings.xml")
+    Private ReadOnly settingsPath As String = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                                           "MultiMonitorCapture",
+                                                           "settings.xml")
     Private busy As Boolean
     Private shuttingDown As Boolean
-    Private Const OpenFolderHotKeyId As Integer = 200
-    Private folderShortcut As Keys = Keys.Control Or Keys.Alt Or Keys.O
+    Private appliedBufferResetShortcut As Keys
+    Private folderShortcut As Keys = Keys.Control Or Keys.Shift Or Keys.Alt Or Keys.A
+    Private bufferResetShortcut As Keys = Keys.Shift Or Keys.Control Or Keys.V
     Private appliedFolderShortcut As Keys
     Private trayReady As Boolean
     Private hiddenToTray As Boolean
     Private restoringFromTray As Boolean
     Private exitRequested As Boolean
     Private previousWindowState As FormWindowState = FormWindowState.Normal
+    Private bufferPasted As Boolean
+    Private captureClipboardSequence As UInteger
+    Private keyboardHook As IntPtr
+    Private ReadOnly screenBuffer As New Queue(Of String)
+    <StructLayout(LayoutKind.Sequential)>
+    Private Structure CursorInfo
+        Public Size As Integer
+        Public Flags As Integer
+        Public Handle As IntPtr
+        Public Position As Point
+    End Structure
+    <StructLayout(LayoutKind.Sequential)>
+    Private Structure IconInfo
+        Public IsIcon As Boolean
+        Public HotspotX As UInteger
+        Public HotspotY As UInteger
+        Public Mask As IntPtr
+        Public Color As IntPtr
+    End Structure
+    <DllImport("user32.dll")>
+    Private Shared Function GetCursorInfo(ByRef info As CursorInfo) As Boolean
+    End Function
+    <DllImport("user32.dll")>
+    Private Shared Function CopyIcon(handle As IntPtr) As IntPtr
+    End Function
+    <DllImport("user32.dll")>
+    Private Shared Function GetIconInfo(handle As IntPtr, ByRef info As IconInfo) As Boolean
+    End Function
+    <DllImport("user32.dll")>
+    Private Shared Function DestroyIcon(handle As IntPtr) As Boolean
+    End Function
+    <DllImport("gdi32.dll")>
+    Private Shared Function DeleteObject(handle As IntPtr) As Boolean
+    End Function
+    <DllImport("user32.dll")>
+    Private Shared Function DrawIconEx(dc As IntPtr, x As Integer, y As Integer, icon As IntPtr, width As Integer, height As Integer, frame As UInteger, brush As IntPtr, flags As UInteger) As Boolean
+    End Function
 
-    Private Sub Form1_Load(sender As Object, e As EventArgs) Handles MyBase.Load
+    Private Sub DrawCaptureCursor(graphics As Graphics, bounds As Rectangle)
+        Dim cursor As New CursorInfo With {.Size = Marshal.SizeOf(GetType(CursorInfo))}
+        If Not GetCursorInfo(cursor) OrElse (cursor.Flags And 1) = 0 Then Return
+        Dim icon = CopyIcon(cursor.Handle)
+        If icon = IntPtr.Zero Then Return
+        Dim info As New IconInfo()
+        Try
+            If Not GetIconInfo(icon, info) Then Return
+            Dim dc = graphics.GetHdc()
+            Try
+                ' 仮想デスクトップ座標を画像座標へ変換し、先端位置を合わせる。
+                DrawIconEx(dc, cursor.Position.X - bounds.Left - CInt(info.HotspotX),
+                           cursor.Position.Y - bounds.Top - CInt(info.HotspotY), icon, 0, 0, 0, IntPtr.Zero, 3)
+            Finally
+                graphics.ReleaseHdc(dc)
+            End Try
+        Finally
+            If info.Mask <> IntPtr.Zero Then DeleteObject(info.Mask)
+            If info.Color <> IntPtr.Zero Then DeleteObject(info.Color)
+            DestroyIcon(icon)
+        End Try
+    End Sub
+
+    Private Sub CursorOptionChanged(sender As Object, e As EventArgs) Handles chkMouseCursolEnable.CheckedChanged
+        If trayReady AndAlso Not shuttingDown Then status.Text = "この設定を次回も使うには「設定を保存・適用」を押してください。"
+    End Sub
+    Private ReadOnly pasteCallback As KeyboardCallback = AddressOf ObserveKeyboard
+
+    Private frmSplash As frmSplash
+
+    Private Sub BufferClearOptionChanged(sender As Object, e As EventArgs) Handles chkBufferClear.CheckedChanged
+        bufferPasted = False
+        If Not trayReady OrElse shuttingDown Then Return
+        UpdatePasteMonitoring()
+        status.Text = "この設定を次回も使うには「設定を保存・適用」を押してください。"
+    End Sub
+
+    Private Sub UpdatePasteMonitoring()
+        StopPasteMonitoring()
+        If Not chkBufferClear.Checked OrElse shuttingDown Then Return
+        keyboardHook = SetWindowsHookEx(13, pasteCallback, GetModuleHandle(Nothing), 0)
+        If keyboardHook = IntPtr.Zero Then status.Text = "貼り付けキーの監視を開始できませんでした: " & Marshal.GetLastWin32Error().ToString()
+    End Sub
+
+    Private Sub StopPasteMonitoring()
+        If keyboardHook = IntPtr.Zero Then Return
+        UnhookWindowsHookEx(keyboardHook)
+        keyboardHook = IntPtr.Zero
+    End Sub
+
+    Private Function ObserveKeyboard(code As Integer, message As IntPtr, data As IntPtr) As IntPtr
+        ' クリップボードは残して内部バッファだけをクリアし、キーはそのまま渡す。
+        If code >= 0 AndAlso message.ToInt64() = &H100 AndAlso Marshal.ReadInt32(data) = CInt(Keys.V) Then
+            If GetAsyncKeyState(CInt(Keys.ControlKey)) < 0 AndAlso
+               GetAsyncKeyState(CInt(Keys.ShiftKey)) >= 0 AndAlso GetAsyncKeyState(CInt(Keys.Menu)) >= 0 AndAlso
+               GetAsyncKeyState(CInt(Keys.LWin)) >= 0 AndAlso GetAsyncKeyState(CInt(Keys.RWin)) >= 0 Then
+                If Not shuttingDown AndAlso chkBufferClear.Checked AndAlso screenBuffer.Count > 0 AndAlso
+                   captureClipboardSequence = GetClipboardSequenceNumber() Then
+                    bufferPasted = True
+                    ClearPastedBuffer()
+                End If
+            End If
+        End If
+        Return CallNextHookEx(keyboardHook, code, message, data)
+    End Function
+
+    Private Sub ClearPastedBuffer()
+        If Not chkBufferClear.Checked OrElse Not bufferPasted Then Return
+        screenBuffer.Clear()
+        bufferPasted = False
+    End Sub
+
+    Private Sub frmMain_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         ' モニター情報・ユーザー設定など、実行時のデータだけを初期化する。
         Dim screens = Monitors()
+        Dim captureKeys As Keys() = {Keys.Z, Keys.X, Keys.C, Keys.V, Keys.D}
         For i As Integer = 0 To 9
             Dim item As New MonitorAssignment With {.Shortcut = Keys.Control Or Keys.Shift Or CType(CInt(Keys.D0) + i, Keys)}
+            If i >= 1 AndAlso i <= captureKeys.Length Then item.Shortcut = Keys.Control Or Keys.Shift Or Keys.Alt Or captureKeys(i - 1)
             If i = 0 Then
                 item.DisplayName = "全モニター"
             ElseIf i <= screens.Length Then
@@ -43,14 +192,30 @@ Public Class Form1
         folder.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "ScreenCaptures")
         LoadSettings()
         txtFolderShortcut.Text = New KeysConverter().ConvertToString(folderShortcut)
+        txtBufferResetShortcut.Text = New KeysConverter().ConvertToString(bufferResetShortcut)
+        txtSwitchMouseCursol.Text = New KeysConverter().ConvertToString(cursorShortcut)
+        TextBox1.Text = New KeysConverter().ConvertToString(regionShortcut)
         RefreshDeviceChoices()
         ApplyShortcuts()
         trayIcon.Icon = Icon
         trayReady = True
+        UpdatePasteMonitoring()
         UpdateTrayStorage()
+        lblLicense.Text = License
+        ' スプラッシュ画面の表示
+        Dim shotcuts As String = String.Join(Environment.NewLine, assignments.Where(Function(a) grid.Rows(a.Key).Visible).Select(Function(a) $"{New KeysConverter().ConvertToString(a.Value.Shortcut)}: {a.Value.DisplayName}"))
+        shotcuts &= Environment.NewLine & Environment.NewLine & String.Join(Environment.NewLine, New String() {
+            $"{New KeysConverter().ConvertToString(appliedFolderShortcut)}: {lblFolderShortcut.Text}",
+            $"{New KeysConverter().ConvertToString(appliedBufferResetShortcut)}: {lblBufferResetShortcut.Text}",
+            $"{If(String.IsNullOrWhiteSpace(txtSwitchMouseCursol.Text), "未割当", txtSwitchMouseCursol.Text)}: {lblSwitchMouseCursol.Text}",
+            $"{If(String.IsNullOrWhiteSpace(TextBox1.Text), "未割当", TextBox1.Text)}: {Label6.Text}"})
+        frmSplash = New frmSplash($"{ApplicationTitle} Version {ApplicationVersion}", License, shotcuts)
+        frmSplash.Show()
+        tmrSplash.Interval = SplashDispDelay
+        tmrSplash.Enabled = True
     End Sub
 
-    Private Sub Form1_Shown(sender As Object, e As EventArgs) Handles MyBase.Shown
+    Private Sub frmMain_Shown(sender As Object, e As EventArgs) Handles MyBase.Shown
         ' 初回表示の処理が終わってから適用し、トレイ復元時には再実行しない。
         BeginInvoke(New Action(AddressOf ApplyStartupWindowState))
     End Sub
@@ -66,7 +231,7 @@ Public Class Form1
         status.Text = "起動時の設定を次回も使うには「設定を保存・適用」を押してください。"
     End Sub
 
-    Private Sub Form1_Resize(sender As Object, e As EventArgs) Handles MyBase.Resize
+    Private Sub frmMain_Resize(sender As Object, e As EventArgs) Handles MyBase.Resize
         If Not trayReady OrElse shuttingDown OrElse restoringFromTray Then Return
         If WindowState <> FormWindowState.Minimized Then previousWindowState = WindowState
         ' 最小化のWindowsメッセージを処理し終えてから隠す。
@@ -169,7 +334,10 @@ Public Class Form1
         updatingGrid = True
         Try
             Dim screens = Monitors()
+            ' 行の設定は保持し、接続台数を超える論理番号だけを非表示にする。
+            If grid.CurrentRow IsNot Nothing AndAlso grid.CurrentRow.Index > screens.Length Then grid.CurrentCell = grid.Rows(0).Cells("Number")
             For Each row As DataGridViewRow In grid.Rows
+                row.Visible = row.Index <= screens.Length
                 Dim item = CType(row.Tag, MonitorAssignment)
                 Dim cell = CType(row.Cells("Device"), DataGridViewComboBoxCell)
                 cell.Value = Nothing
@@ -224,12 +392,24 @@ Public Class Form1
         Try
             If Not File.Exists(settingsPath) Then Return
             Dim root = XElement.Load(settingsPath)
+            For Each setting In New String() {"ToggleCursorShortcut", "SelectRegionShortcut"}
+                If root.Element(setting) Is Nothing Then Continue For
+                Dim key = CType(CInt(root.Element(setting)), Keys)
+                If (key And Keys.Modifiers) = Keys.None OrElse (key And Keys.KeyCode) = Keys.None Then Continue For
+                If setting = "ToggleCursorShortcut" Then cursorShortcut = key Else regionShortcut = key
+            Next
+            If root.Element("IncludeMouseCursor") IsNot Nothing Then chkMouseCursolEnable.Checked = CBool(root.Element("IncludeMouseCursor"))
+            If root.Element("ClearBufferAfterPaste") IsNot Nothing Then chkBufferClear.Checked = CBool(root.Element("ClearBufferAfterPaste"))
             If root.Element("Folder") IsNot Nothing Then folder.Text = root.Element("Folder").Value
             If root.Element("MinimizeToTray") IsNot Nothing Then chkTaskTray.Checked = CBool(root.Element("MinimizeToTray"))
             If root.Element("MinimizeExecute") IsNot Nothing Then chkMaximizedEcecute.Checked = CBool(root.Element("MinimizeExecute"))
             If root.Element("OpenFolderShortcut") IsNot Nothing Then
                 Dim key = CType(CInt(root.Element("OpenFolderShortcut")), Keys)
                 If (key And Keys.Modifiers) <> Keys.None AndAlso (key And Keys.KeyCode) <> Keys.None Then folderShortcut = key
+            End If
+            If root.Element("BufferResetShortcut") IsNot Nothing Then
+                Dim key = CType(CInt(root.Element("BufferResetShortcut")), Keys)
+                If (key And Keys.Modifiers) <> Keys.None AndAlso (key And Keys.KeyCode) <> Keys.None Then bufferResetShortcut = key
             End If
             For Each item In root.Elements("Shortcut")
                 Dim i = CInt(item.Attribute("Index"))
@@ -262,16 +442,30 @@ Public Class Form1
 
     Private Function BuildSettings() As XElement
         Dim used As New HashSet(Of Keys) From {folderShortcut}
-        Dim root As New XElement("Settings", New XElement("Folder", folder.Text), New XElement("OpenFolderShortcut", CInt(folderShortcut)), New XElement("MinimizeToTray", chkTaskTray.Checked), New XElement("MinimizeExecute", chkMaximizedEcecute.Checked))
+        If Not used.Add(bufferResetShortcut) Then Throw New ArgumentException("リセットキーとフォルダを開くキーが重複しています。")
+        If Not used.Add(cursorShortcut) OrElse Not used.Add(regionShortcut) Then Throw New ArgumentException("ショートカットが重複しています。")
+        Dim root As New XElement("Settings", New XElement("Folder", folder.Text),
+                                             New XElement("OpenFolderShortcut", CInt(folderShortcut)),
+                                             New XElement("ToggleCursorShortcut", CInt(cursorShortcut)),
+                                             New XElement("SelectRegionShortcut", CInt(regionShortcut)),
+                                             New XElement("MinimizeToTray", chkTaskTray.Checked),
+                                             New XElement("ClearBufferAfterPaste", chkBufferClear.Checked),
+                                             New XElement("IncludeMouseCursor", chkMouseCursolEnable.Checked),
+                                             New XElement("MinimizeExecute", chkMaximizedEcecute.Checked),
+                                             New XElement("BufferResetShortcut", CInt(bufferResetShortcut)))
         For Each row As DataGridViewRow In grid.Rows
             Dim item = CType(row.Tag, MonitorAssignment)
             If Not used.Add(item.Shortcut) Then Throw New ArgumentException("ショートカットが重複しています（フォルダを開くキーも含みます）。")
-            root.Add(New XElement("Shortcut", New XAttribute("Index", row.Index), New XAttribute("Keys", CInt(item.Shortcut)), New XAttribute("Device", item.DeviceName), New XAttribute("Name", item.DisplayName)))
+            root.Add(New XElement("Shortcut",
+                     New XAttribute("Index", row.Index),
+                     New XAttribute("Keys", CInt(item.Shortcut)),
+                     New XAttribute("Device", item.DeviceName),
+                     New XAttribute("Name", item.DisplayName)))
         Next
         Return root
     End Function
 
-    Private Sub EditFolderShortcut(sender As Object, e As KeyEventArgs) Handles txtFolderShortcut.KeyDown
+    Private Sub EditFolderShortcut(sender As Object, e As KeyEventArgs)
         e.SuppressKeyPress = True
         If e.KeyCode = Keys.ControlKey OrElse e.KeyCode = Keys.ShiftKey OrElse e.KeyCode = Keys.Menu OrElse e.KeyCode = Keys.Escape Then Return
         If e.Modifiers = Keys.None Then
@@ -284,6 +478,70 @@ Public Class Form1
         status.Text = "変更を反映するには「設定を保存・適用」を押してください。"
     End Sub
 
+    Private Function RegisterExtraShortcut(id As Integer, key As Keys, box As TextBox) As Boolean
+        Dim registered = TryRegisterShortcut(id, key)
+        If registered Then activeKeys.Add(id)
+        box.BackColor = If(registered, SystemColors.Window, Color.MistyRose)
+        Return registered
+    End Function
+
+    Private Sub EditExtraShortcut(sender As Object, e As KeyEventArgs) Handles txtSwitchMouseCursol.KeyDown, TextBox1.KeyDown
+        e.SuppressKeyPress = True
+        If e.KeyCode = Keys.ControlKey OrElse e.KeyCode = Keys.ShiftKey OrElse e.KeyCode = Keys.Menu OrElse e.KeyCode = Keys.Escape Then Return
+        If e.Modifiers = Keys.None Then
+            status.Text = "Ctrl、Alt、Shiftのいずれかとキーを組み合わせてください。"
+            Return
+        End If
+        Dim box = DirectCast(sender, TextBox)
+        If box Is txtSwitchMouseCursol Then cursorShortcut = e.KeyData Else regionShortcut = e.KeyData
+        box.Text = New KeysConverter().ConvertToString(e.KeyData)
+        status.Text = "変更を反映するには「設定を保存・適用」を押してください。"
+    End Sub
+
+    Private Sub CaptureRegion()
+        If busy OrElse shuttingDown Then Return
+        busy = True
+        Dim savedPath As String = Nothing
+        Try
+            Dim screens = Monitors()
+            Dim bounds = screens(0).Bounds
+            For Each screen In screens.Skip(1)
+                bounds = Rectangle.Union(bounds, screen.Bounds)
+            Next
+            Using snapshot As New Bitmap(bounds.Width, bounds.Height, Imaging.PixelFormat.Format32bppArgb)
+                Using graphics = Drawing.Graphics.FromImage(snapshot)
+                    graphics.Clear(Color.Black)
+                    For Each screen In screens
+                        graphics.CopyFromScreen(screen.Bounds.Location, New Point(screen.Bounds.Left - bounds.Left, screen.Bounds.Top - bounds.Top), screen.Bounds.Size, CopyPixelOperation.SourceCopy)
+                    Next
+                    If chkMouseCursolEnable.Checked Then DrawCaptureCursor(graphics, bounds)
+                End Using
+                Using selector As New RegionSelectionForm(snapshot, bounds)
+                    If selector.ShowDialog() <> DialogResult.OK OrElse shuttingDown Then
+                        status.Text = "範囲選択をキャンセルしました。"
+                        Return
+                    End If
+                    Using bitmap = snapshot.Clone(selector.Selection, Imaging.PixelFormat.Format32bppArgb)
+                        savedPath = SaveCaptureFile(bitmap)
+                        AddCapturedFile(bitmap, savedPath)
+                    End Using
+                End Using
+            End Using
+            status.Text = "保存・コピー完了（蓄積 " & screenBuffer.Count.ToString() & " 枚）: " & savedPath
+        Catch ex As Exception
+            status.Text = If(savedPath Is Nothing, "範囲撮影失敗: ", "PNG保存済み。コピー失敗: " & savedPath & " / ") & ex.Message
+        Finally
+            busy = False
+        End Try
+    End Sub
+
+    Private Function SaveCaptureFile(bitmap As Bitmap) As String
+        Directory.CreateDirectory(folder.Text)
+        Dim filePath = Path.Combine(folder.Text, "Capture_" & DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") & "_" & Guid.NewGuid().ToString("N").Substring(0, 8) & ".png")
+        bitmap.Save(filePath, Imaging.ImageFormat.Png)
+        Return filePath
+    End Function
+
     Private Sub ReleaseShortcuts()
         For Each id In activeKeys
             UnregisterHotKey(Handle, id)
@@ -292,6 +550,9 @@ Public Class Form1
     End Sub
 
     Private Sub ApplyShortcuts()
+        appliedCursorShortcut = cursorShortcut
+        appliedRegionShortcut = regionShortcut
+        appliedBufferResetShortcut = bufferResetShortcut
         appliedFolderShortcut = folderShortcut
         assignments.Clear()
         For Each row As DataGridViewRow In grid.Rows
@@ -317,6 +578,10 @@ Public Class Form1
                 row.Cells("State").Value = "未接続"
                 Continue For
             End If
+            If Not row.Visible Then
+                row.Cells("State").Value = "接続台数外"
+                Continue For
+            End If
             If TryRegisterShortcut(i + 100, key) Then
                 activeKeys.Add(i + 100)
                 row.Cells("State").Value = "有効"
@@ -338,6 +603,15 @@ Public Class Form1
             failures += 1
         End If
         If folderShortcut <> appliedFolderShortcut Then lblFolderShortcutState.Text = "変更未適用"
+        If TryRegisterShortcut(BufferResetHotKeyId, appliedBufferResetShortcut) Then
+            activeKeys.Add(BufferResetHotKeyId)
+            txtBufferResetShortcut.BackColor = SystemColors.Window
+        Else
+            txtBufferResetShortcut.BackColor = Color.MistyRose
+            failures += 1
+        End If
+        If Not RegisterExtraShortcut(ToggleCursorHotKeyId, appliedCursorShortcut, txtSwitchMouseCursol) Then failures += 1
+        If Not RegisterExtraShortcut(SelectRegionHotKeyId, appliedRegionShortcut, TextBox1) Then failures += 1
         status.Text = If(failures = 0, "ショートカット有効。", "登録できないキーがあります。") & " 論理番号にモニターと名前を割り当て、「設定を保存・適用」を押してください。"
     End Sub
 
@@ -356,21 +630,32 @@ Public Class Form1
         End If
         If m.Msg = &H312 AndAlso activeKeys.Contains(m.WParam.ToInt32()) Then
             Dim editingGrid = grid.ContainsFocus AndAlso grid.CurrentCell IsNot Nothing AndAlso grid.CurrentCell.OwningColumn.Name = "Shortcut"
-            If txtFolderShortcut.Focused OrElse editingGrid Then
+            If txtFolderShortcut.Focused OrElse txtBufferResetShortcut.Focused OrElse txtSwitchMouseCursol.Focused OrElse TextBox1.Focused OrElse editingGrid Then
                 Dim data = m.LParam.ToInt64()
                 Dim key = CType((data >> 16) And &HFFFF, Keys)
                 If (data And 2) <> 0 Then key = key Or Keys.Control
                 If (data And 4) <> 0 Then key = key Or Keys.Shift
                 If (data And 1) <> 0 Then key = key Or Keys.Alt
-                If txtFolderShortcut.Focused Then
+                If txtSwitchMouseCursol.Focused OrElse TextBox1.Focused Then
+                    EditExtraShortcut(If(txtSwitchMouseCursol.Focused, txtSwitchMouseCursol, TextBox1), New KeyEventArgs(key))
+                ElseIf txtBufferResetShortcut.Focused Then
+                    EditBufferResetShortcut(txtBufferResetShortcut, New KeyEventArgs(key))
+                ElseIf txtFolderShortcut.Focused Then
                     EditFolderShortcut(txtFolderShortcut, New KeyEventArgs(key))
                 Else
                     EditShortcut(grid, New KeyEventArgs(key))
                 End If
                 Return
             End If
-            If m.WParam.ToInt32() = OpenFolderHotKeyId Then
+            If busy OrElse shuttingDown Then Return
+            If m.WParam.ToInt32() = ToggleCursorHotKeyId Then
+                chkMouseCursolEnable.Checked = Not chkMouseCursolEnable.Checked
+            ElseIf m.WParam.ToInt32() = SelectRegionHotKeyId Then
+                CaptureRegion()
+            ElseIf m.WParam.ToInt32() = OpenFolderHotKeyId Then
                 OpenCaptureFolder()
+            ElseIf m.WParam.ToInt32() = BufferResetHotKeyId Then
+                ResetCaptureBuffer()
             Else
                 CaptureScreen(m.WParam.ToInt32() - 100)
             End If
@@ -388,10 +673,9 @@ Public Class Form1
         Return New Screen() {selected}
     End Function
 
-    Private Async Sub CaptureScreen(index As Integer)
+    Private Sub CaptureScreen(index As Integer)
         If busy OrElse shuttingDown Then Return
         busy = True
-        Dim restore = Visible AndAlso WindowState <> FormWindowState.Minimized
         Dim savedPath As String = Nothing
         Try
             Dim targets = CaptureTargets(index)
@@ -399,8 +683,6 @@ Public Class Form1
             For Each screen In targets.Skip(1)
                 bounds = Rectangle.Union(bounds, screen.Bounds)
             Next
-            If restore Then Hide()
-            Await Task.Delay(200)
             If shuttingDown OrElse IsDisposed OrElse Disposing Then Return
             Using bitmap As New Bitmap(bounds.Width, bounds.Height, Imaging.PixelFormat.Format32bppArgb)
                 Using graphics = Drawing.Graphics.FromImage(bitmap)
@@ -408,20 +690,18 @@ Public Class Form1
                     For Each screen In targets
                         graphics.CopyFromScreen(screen.Bounds.Location, New Point(screen.Bounds.Left - bounds.Left, screen.Bounds.Top - bounds.Top), screen.Bounds.Size, CopyPixelOperation.SourceCopy)
                     Next
+                    If chkMouseCursolEnable.Checked Then DrawCaptureCursor(graphics, bounds)
                 End Using
-                Directory.CreateDirectory(folder.Text)
-                Dim filePath = Path.Combine(folder.Text, "Capture_" & DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") & "_" & Guid.NewGuid().ToString("N").Substring(0, 8) & ".png")
-                bitmap.Save(filePath, Imaging.ImageFormat.Png)
+                Dim filePath = SaveCaptureFile(bitmap)
                 savedPath = filePath
-                Clipboard.SetDataObject(bitmap, True, 5, 100)
+                AddCapturedFile(bitmap, filePath)
             End Using
-            status.Text = "保存・コピー完了: " & savedPath
+            status.Text = "保存・コピー完了（蓄積 " & screenBuffer.Count.ToString() & " 枚）: " & savedPath
         Catch ex As Exception
             If shuttingDown Then Return
             status.Text = If(savedPath Is Nothing, "撮影失敗: ", "PNG保存済み。コピー失敗: " & savedPath & " / ") & ex.Message
             MessageBox.Show(status.Text, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning)
         Finally
-            If restore AndAlso Not shuttingDown AndAlso Not IsDisposed AndAlso Not Disposing Then Show()
             busy = False
         End Try
     End Sub
@@ -441,12 +721,71 @@ Public Class Form1
     End Sub
 
     Protected Overrides Sub OnHandleDestroyed(e As EventArgs)
+        StopPasteMonitoring()
         ReleaseShortcuts()
         MyBase.OnHandleDestroyed(e)
     End Sub
 
     Private Sub btnFolderOpen_Click(sender As Object, e As EventArgs) Handles btnFolderOpen.Click
         OpenCaptureFolder()
+    End Sub
+
+    Private Sub EditBufferResetShortcut(sender As Object, e As KeyEventArgs)
+        e.SuppressKeyPress = True
+        If e.KeyCode = Keys.ControlKey OrElse e.KeyCode = Keys.ShiftKey OrElse e.KeyCode = Keys.Menu OrElse e.KeyCode = Keys.Escape Then Return
+        If e.Modifiers = Keys.None Then
+            status.Text = "Ctrl、Alt、Shiftのいずれかとキーを組み合わせてください。"
+            Return
+        End If
+        bufferResetShortcut = e.KeyData
+        txtBufferResetShortcut.Text = New KeysConverter().ConvertToString(bufferResetShortcut)
+        status.Text = "変更を反映するには「設定を保存・適用」を押してください。"
+    End Sub
+
+    Private Sub AddCapturedFile(bitmap As Bitmap, filePath As String)
+        Dim fullPath = Path.GetFullPath(filePath)
+        Dim data As New DataObject()
+        If screenBuffer.Count = 0 Then
+            ' 最初の1枚は通常の画像として貼り付ける。
+            data.SetImage(bitmap)
+        Else
+            ' 2枚目以降は最初の1枚も含め、撮影順のファイル一覧に置き換える。
+            Dim files As New System.Collections.Specialized.StringCollection()
+            files.AddRange(screenBuffer.ToArray())
+            files.Add(fullPath)
+            data.SetFileDropList(files)
+        End If
+        WriteCaptureClipboard(data)
+        captureClipboardSequence = GetClipboardSequenceNumber()
+        bufferPasted = False
+        screenBuffer.Enqueue(fullPath)
+    End Sub
+
+    Protected Overridable Sub WriteCaptureClipboard(data As DataObject)
+        ' 画像を保持しているUsingを抜けた後も貼り付けられるようにする。
+        Clipboard.SetDataObject(data, True, 5, 100)
+    End Sub
+
+    Private Sub ResetCaptureBuffer()
+        If busy OrElse shuttingDown Then Return
+        Try
+            ' クリップボードのクリアに失敗した場合は、バッファを残す。
+            ClearCaptureClipboard()
+            screenBuffer.Clear()
+            bufferPasted = False
+            status.Text = "クリップボードとバッファをクリアしました。次の撮影は1枚目になります。"
+        Catch ex As Exception
+            status.Text = "クリアできませんでした: " & ex.Message
+        End Try
+    End Sub
+
+    Protected Overridable Sub ClearCaptureClipboard()
+        Clipboard.Clear()
+    End Sub
+
+    Protected Overrides Sub OnFormClosed(e As FormClosedEventArgs)
+        screenBuffer.Clear()
+        MyBase.OnFormClosed(e)
     End Sub
 
     Private Sub OpenCaptureFolder()
@@ -459,5 +798,11 @@ Public Class Form1
         Catch ex As Exception
             MessageBox.Show(Me, "保存先フォルダを開けませんでした。" & vbCrLf & ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning)
         End Try
+    End Sub
+
+    ' スプラッシュ表示終了イベント
+    Private Sub tmrSplash_Tick(sender As Object, e As EventArgs) Handles tmrSplash.Tick
+        tmrSplash.Enabled = False
+        frmSplash.Close()
     End Sub
 End Class

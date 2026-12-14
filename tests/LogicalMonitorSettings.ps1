@@ -2,7 +2,7 @@
 Add-Type -AssemblyName System.Windows.Forms
 $projectRoot = Join-Path $PSScriptRoot '..\マルチモニター特化型スクリーンキャプチャアプリ'
 $assembly = [Reflection.Assembly]::LoadFile([IO.Path]::GetFullPath((Join-Path $projectRoot 'bin\Verification\マルチモニター特化型スクリーンキャプチャアプリ.exe')))
-$formType = $assembly.GetTypes() | Where-Object { $_.Name -eq 'Form1' }
+$formType = $assembly.GetTypes() | Where-Object { $_.Name -eq 'frmMain' }
 # Exercise Show/Hide requests without displaying a test window on the user's desktop.
 $testAssemblyName = New-Object Reflection.AssemblyName('TrayTestAssembly')
 $testAssembly = [AppDomain]::CurrentDomain.DefineDynamicAssembly($testAssemblyName, [Reflection.Emit.AssemblyBuilderAccess]::Run)
@@ -21,6 +21,20 @@ $il.Emit([Reflection.Emit.OpCodes]::Ldc_I4_0)
 $il.Emit([Reflection.Emit.OpCodes]::Call, $baseVisibility)
 $il.Emit([Reflection.Emit.OpCodes]::Ret)
 $testType.DefineMethodOverride($visibilityMethod, $baseVisibility)
+$transferType = [Action[Windows.Forms.DataObject]]
+$transferField = $testType.DefineField('ImageTransfer', $transferType, [Reflection.FieldAttributes]::Public)
+$transferMethod = $testType.DefineMethod('WriteCaptureClipboard', [Reflection.MethodAttributes]'Family, Virtual, HideBySig', [void], [type[]]@([Windows.Forms.DataObject]))
+$transferIl = $transferMethod.GetILGenerator()
+$transferIl.Emit([Reflection.Emit.OpCodes]::Ldarg_0)
+$transferIl.Emit([Reflection.Emit.OpCodes]::Ldfld, $transferField)
+$transferIl.Emit([Reflection.Emit.OpCodes]::Ldarg_1)
+$transferIl.Emit([Reflection.Emit.OpCodes]::Callvirt, $transferType.GetMethod('Invoke'))
+$transferIl.Emit([Reflection.Emit.OpCodes]::Ret)
+$testType.DefineMethodOverride($transferMethod, $formType.GetMethod('WriteCaptureClipboard', [Reflection.BindingFlags]'Instance, NonPublic'))
+$clearMethod = $testType.DefineMethod('ClearCaptureClipboard', [Reflection.MethodAttributes]'Family, Virtual, HideBySig', [void], [type[]]@())
+$clearIl = $clearMethod.GetILGenerator()
+$clearIl.Emit([Reflection.Emit.OpCodes]::Ret)
+$testType.DefineMethodOverride($clearMethod, $formType.GetMethod('ClearCaptureClipboard', [Reflection.BindingFlags]'Instance, NonPublic'))
 $hiddenFormType = $testType.CreateType()
 $flags = [Reflection.BindingFlags]'Instance, NonPublic'
 $testRoot = Join-Path $projectRoot 'bin\Verification\LogicalMonitorTest'
@@ -46,7 +60,7 @@ function New-TestForm {
     Assert ($designerGrid.Rows.Count -eq 0) 'Runtime monitor rows leaked into the designer.'
     Assert ($instance.Icon -ne $null) 'Designer icon resource was not loaded.'
     $formType.GetField('settingsPath', $flags).SetValue($instance, $configPath)
-    $formType.GetMethod('Form1_Load', $flags).Invoke($instance, @($null, [EventArgs]::Empty)) | Out-Null
+    $formType.GetMethod('frmMain_Load', $flags).Invoke($instance, @($null, [EventArgs]::Empty)) | Out-Null
     return $instance
 }
 
@@ -55,7 +69,146 @@ $reloaded = $null
 try {
     $form = New-TestForm
     $grid = $formType.GetProperty('grid', $flags).GetValue($form, $null)
+    $connectedCount = [Windows.Forms.Screen]::AllScreens.Length
+    foreach ($row in $grid.Rows) {
+        Assert ($row.Visible -eq ($row.Index -le $connectedCount)) 'Monitor table visibility does not match connected count.'
+    }
+    # Refresh must move selection out of a row that is about to be hidden.
+    if ($connectedCount -lt 9) {
+        $grid.Rows[9].Visible = $true
+        $grid.CurrentCell = $grid.Rows[9].Cells['Number']
+        $formType.GetMethod('RefreshDeviceChoices', $flags).Invoke($form, @()) | Out-Null
+        Assert (-not $grid.Rows[9].Visible -and $grid.CurrentRow.Index -eq 0) 'Refresh left selection in a hidden row.'
+    }
+    $cursorOption = $formType.GetProperty('chkMouseCursolEnable', $flags).GetValue($form, $null)
+    Assert (-not $cursorOption.Checked) 'Legacy settings unexpectedly enabled cursor capture.'
+    $cursorOption.Checked = $true
+    $cursorKeyField = $formType.GetField('cursorShortcut', $flags)
+    $regionKeyField = $formType.GetField('regionShortcut', $flags)
+    $modifiers = [Windows.Forms.Keys]::Control -bor [Windows.Forms.Keys]::Shift -bor [Windows.Forms.Keys]::Alt
+    Assert ($cursorKeyField.GetValue($form) -eq ($modifiers -bor [Windows.Forms.Keys]::G)) 'Wrong default cursor key.'
+    Assert ($regionKeyField.GetValue($form) -eq ($modifiers -bor [Windows.Forms.Keys]::R)) 'Wrong default region key.'
+    $cursorBox = $formType.GetProperty('txtSwitchMouseCursol', $flags).GetValue($form, $null)
+    $regionBox = $formType.GetProperty('TextBox1', $flags).GetValue($form, $null)
+    $cursorKey = [Windows.Forms.Keys]($modifiers -bor [Windows.Forms.Keys]::F20)
+    $regionKey = [Windows.Forms.Keys]($modifiers -bor [Windows.Forms.Keys]::F21)
+    foreach ($pair in @(@($cursorBox, $cursorKey), @($regionBox, $regionKey))) {
+        $event = New-Object Windows.Forms.KeyEventArgs($pair[1])
+        $formType.GetMethod('EditExtraShortcut', $flags).Invoke($form, @($pair[0], $event.PSObject.BaseObject)) | Out-Null
+    }
+    Assert ($cursorKeyField.GetValue($form) -eq $cursorKey -and $regionKeyField.GetValue($form) -eq $regionKey) 'Extra shortcut edit failed.'
+    $regionKeyField.SetValue($form, $cursorKey)
+    $collision = $false
+    try { $formType.GetMethod('BuildSettings', $flags).Invoke($form, @()) | Out-Null } catch { $collision = $true }
+    Assert $collision 'Extra shortcut collision was accepted.'
+    $regionKeyField.SetValue($form, $regionKey)
+    # A cursor hotkey toggles the existing option without capturing an image.
+    $message = [Windows.Forms.Message]::Create($form.Handle, 0x312, [IntPtr]202, [IntPtr]::Zero)
+    $formType.GetMethod('WndProc', $flags).Invoke($form, @($message)) | Out-Null
+    Assert (-not $cursorOption.Checked) 'Cursor hotkey did not toggle the option.'
+    $cursorOption.Checked = $true
+    $selectorType = $assembly.GetTypes() | Where-Object { $_.Name -eq 'RegionSelectionForm' }
+    $normalize = $selectorType.GetMethod('SelectionRectangle', [Reflection.BindingFlags]'Static,NonPublic')
+    $rect = $normalize.Invoke($null, @([Drawing.Point]::new(90, 70), [Drawing.Point]::new(-20, 10), [Drawing.Size]::new(100, 100)))
+    Assert ($rect -eq [Drawing.Rectangle]::new(0, 10, 90, 60)) 'Reverse drag or edge clipping failed.'
+    $selectorImage = New-Object Drawing.Bitmap(100, 100)
+    $selector = [Activator]::CreateInstance($selectorType, @($selectorImage.PSObject.BaseObject, [Drawing.Rectangle]::new(-100, -100, 100, 100)))
+    try {
+        $down = New-Object Windows.Forms.MouseEventArgs([Windows.Forms.MouseButtons]::Left, 1, 80, 70, 0)
+        $up = New-Object Windows.Forms.MouseEventArgs([Windows.Forms.MouseButtons]::Left, 1, 20, 10, 0)
+        $selectorType.GetMethod('OnMouseDown', $flags).Invoke($selector, @($down.PSObject.BaseObject)) | Out-Null
+        $selectorType.GetMethod('OnMouseUp', $flags).Invoke($selector, @($up.PSObject.BaseObject)) | Out-Null
+        Assert ($selector.Selection -eq [Drawing.Rectangle]::new(20, 10, 60, 60)) 'Mouse drag produced the wrong crop.'
+        Assert ($selector.DialogResult -eq [Windows.Forms.DialogResult]::OK) 'Mouse release did not confirm selection.'
+        # Cached native rectangles: smaller child wins within the front window.
+        $windows = $selectorType.GetField('windows', $flags).GetValue($selector)
+        $windows.Clear()
+        $windowType = $selectorType.GetNestedType('WindowRegion', [Reflection.BindingFlags]::NonPublic)
+        $window = [Activator]::CreateInstance($windowType, $true)
+        $windowType.GetField('Bounds').SetValue($window, [Drawing.Rectangle]::new(-100, -100, 100, 100))
+        $children = $windowType.GetField('Children').GetValue($window)
+        $children.Add([Drawing.Rectangle]::new(-90, -90, 60, 60))
+        $children.Add([Drawing.Rectangle]::new(-80, -80, 20, 20))
+        $windows.Add($window)
+        $selector.DialogResult = [Windows.Forms.DialogResult]::None
+        $click = New-Object Windows.Forms.MouseEventArgs([Windows.Forms.MouseButtons]::Left, 1, 25, 25, 0)
+        $selectorType.GetMethod('OnMouseDown', $flags).Invoke($selector, @($click.PSObject.BaseObject)) | Out-Null
+        $selectorType.GetMethod('OnMouseUp', $flags).Invoke($selector, @($click.PSObject.BaseObject)) | Out-Null
+        Assert ($selector.Selection -eq [Drawing.Rectangle]::new(20, 20, 20, 20)) 'Element click lost child bounds or negative-coordinate translation.'
+        Assert ($selector.DialogResult -eq [Windows.Forms.DialogResult]::OK) 'Element click did not confirm capture.'
+        $escape = New-Object Windows.Forms.KeyEventArgs([Windows.Forms.Keys]::Escape)
+        $selectorType.GetMethod('OnKeyDown', $flags).Invoke($selector, @($escape.PSObject.BaseObject)) | Out-Null
+        Assert ($selector.DialogResult -eq [Windows.Forms.DialogResult]::Cancel) 'Escape did not cancel selection.'
+    } finally { $selector.Dispose(); $selectorImage.Dispose() }
+    # Exercise native drawing without moving the user's cursor or capturing the desktop.
+    $cursorBitmap = New-Object Drawing.Bitmap(128, 128)
+    $cursorGraphics = [Drawing.Graphics]::FromImage($cursorBitmap)
+    try {
+        $position = [Windows.Forms.Cursor]::Position
+        $cursorBounds = New-Object Drawing.Rectangle(($position.X - 64), ($position.Y - 64), 128, 128)
+        $formType.GetMethod('DrawCaptureCursor', $flags).Invoke($form, @($cursorGraphics, $cursorBounds)) | Out-Null
+        # The DC must be released so managed drawing remains usable afterwards.
+        $cursorGraphics.Clear([Drawing.Color]::Red)
+    } finally {
+        $cursorGraphics.Dispose()
+        $cursorBitmap.Dispose()
+    }
     $resolve = $formType.GetMethod('CaptureTargets', $flags)
+    $buffer = $formType.GetField('screenBuffer', $flags).GetValue($form)
+    $addCapture = $formType.GetMethod('AddCapturedFile', $flags)
+    $resetCapture = $formType.GetMethod('ResetCaptureBuffer', $flags)
+    $first = [IO.Path]::GetFullPath((Join-Path $testRoot 'first.png'))
+    $second = [IO.Path]::GetFullPath((Join-Path $testRoot 'second.png'))
+    $testBitmap = New-Object Drawing.Bitmap(1, 1)
+    $testBitmap.SetPixel(0, 0, [Drawing.Color]::Red)
+    $testBitmap.Save($first, [Drawing.Imaging.ImageFormat]::Png)
+    $testBitmap.Save($second, [Drawing.Imaging.ImageFormat]::Png)
+    $script:clipboardFormats = New-Object 'Collections.Generic.List[string]'
+    $script:lastFiles = $null
+    $form.ImageTransfer = [Action[Windows.Forms.DataObject]] {
+        param($data)
+        if ($data.GetDataPresent([Windows.Forms.DataFormats]::FileDrop)) {
+            $script:clipboardFormats.Add('files')
+            $script:lastFiles = $data.GetFileDropList()
+        } elseif ($data.ContainsImage()) {
+            $script:clipboardFormats.Add('image')
+        } else { throw 'Unexpected clipboard format' }
+    }
+    $addCapture.Invoke($form, @($testBitmap.PSObject.BaseObject, $first)) | Out-Null
+    Assert ($script:clipboardFormats[0] -eq 'image' -and $buffer.Count -eq 1) 'First capture was not published as an image.'
+    $addCapture.Invoke($form, @($testBitmap.PSObject.BaseObject, $second)) | Out-Null
+    Assert ($script:clipboardFormats[1] -eq 'files') 'Second capture was not published as files.'
+    Assert ($script:lastFiles.Count -eq 2 -and $script:lastFiles[0] -eq $first -and $script:lastFiles[1] -eq $second) 'Cumulative list lost capture order or the first image.'
+    $form.ImageTransfer = [Action[Windows.Forms.DataObject]] { param($data) throw 'Simulated clipboard failure' }
+    try { $addCapture.Invoke($form, @($testBitmap.PSObject.BaseObject, $first)) | Out-Null } catch { }
+    Assert ($buffer.Count -eq 2) 'Failed clipboard update changed the batch.'
+    $resetCapture.Invoke($form, @()) | Out-Null
+    Assert ($buffer.Count -eq 0) 'Reset did not clear the batch.'
+    Assert ([IO.File]::Exists($first) -and [IO.File]::Exists($second)) 'Reset removed saved PNGs.'
+    $form.ImageTransfer = [Action[Windows.Forms.DataObject]] { param($data) Assert ($data.ContainsImage()) 'Capture after reset was not an image.' }
+    $addCapture.Invoke($form, @($testBitmap.PSObject.BaseObject, $first)) | Out-Null
+    $testBitmap.Dispose()
+    $clearOption = $formType.GetProperty('chkBufferClear', $flags).GetValue($form, $null)
+    $pastedField = $formType.GetField('bufferPasted', $flags)
+    $prepare = $formType.GetMethod('ClearPastedBuffer', $flags)
+    Assert (-not $clearOption.Checked) 'Legacy settings unexpectedly enabled automatic reset.'
+    $pastedField.SetValue($form, $true)
+    $prepare.Invoke($form, @()) | Out-Null
+    Assert ($buffer.Count -eq 1) 'Disabled option cleared the buffer.'
+    $clearOption.Checked = $true
+    Assert ($formType.GetField('keyboardHook', $flags).GetValue($form) -ne [IntPtr]::Zero) 'Paste monitoring did not start.'
+    $prepare.Invoke($form, @()) | Out-Null
+    Assert ($buffer.Count -eq 1) 'Unpasted buffer was cleared.'
+    $pastedField.SetValue($form, $true)
+    $prepare.Invoke($form, @()) | Out-Null
+    Assert ($buffer.Count -eq 0 -and -not $pastedField.GetValue($form)) 'Pasted buffer did not start a fresh batch.'
+    Assert ([IO.File]::Exists($first)) 'Automatic reset removed the PNG.'
+    $clearOption.Checked = $false
+    Assert ($formType.GetField('keyboardHook', $flags).GetValue($form) -eq [IntPtr]::Zero) 'Paste monitoring was not stopped.'
+    $clearOption.Checked = $true
+    $resetCapture.Invoke($form, @()) | Out-Null
+    $bufferKey = [Windows.Forms.Keys]([int][Windows.Forms.Keys]::Control -bor [int][Windows.Forms.Keys]::Alt -bor [int][Windows.Forms.Keys]::F22)
+    $formType.GetField('bufferResetShortcut', $flags).SetValue($form, $bufferKey)
     $trayOption = $formType.GetProperty('chkTaskTray', $flags).GetValue($form, $null)
     $startupOption = $formType.GetProperty('chkMaximizedEcecute', $flags).GetValue($form, $null)
     $applyStartup = $formType.GetMethod('ApplyStartupWindowState', $flags)
@@ -88,7 +241,7 @@ try {
     Assert ($form.WindowState -eq [Windows.Forms.FormWindowState]::Maximized) 'Tray restore lost maximized state.'
     $folderKeyField = $formType.GetField('folderShortcut', $flags)
     $appliedFolderKeyField = $formType.GetField('appliedFolderShortcut', $flags)
-    $defaultFolderKey = [int]([Windows.Forms.Keys]::Control -bor [Windows.Forms.Keys]::Alt -bor [Windows.Forms.Keys]::O)
+    $defaultFolderKey = [int]([Windows.Forms.Keys]::Control -bor [Windows.Forms.Keys]::Alt -bor [Windows.Forms.Keys]::Shift -bor [Windows.Forms.Keys]::A)
     Assert ([int]$folderKeyField.GetValue($form) -eq $defaultFolderKey) 'Legacy settings did not receive the default folder shortcut.'
     $folderKey = [int]([Windows.Forms.Keys]::Control -bor [Windows.Forms.Keys]::Alt -bor [Windows.Forms.Keys]::F23)
     $keyEvent = New-Object Windows.Forms.KeyEventArgs([Windows.Forms.Keys]$folderKey)
@@ -121,6 +274,11 @@ try {
     $form = $null
 
     $reloaded = New-TestForm
+    Assert ($cursorKeyField.GetValue($reloaded) -eq $cursorKey) 'Cursor shortcut did not survive save/load.'
+    Assert ($regionKeyField.GetValue($reloaded) -eq $regionKey) 'Region shortcut did not survive save/load.'
+    Assert ($formType.GetProperty('chkMouseCursolEnable', $flags).GetValue($reloaded, $null).Checked) 'Cursor option was not restored.'
+    Assert ($formType.GetProperty('chkBufferClear', $flags).GetValue($reloaded, $null).Checked) 'Automatic reset option was not restored.'
+    Assert ($formType.GetField('bufferResetShortcut', $flags).GetValue($reloaded) -eq $bufferKey) 'Buffer shortcut did not survive settings round-trip.'
     Assert ($formType.GetProperty('chkTaskTray', $flags).GetValue($reloaded, $null).Checked) 'Minimize-to-tray option was not restored.'
     Assert ($formType.GetProperty('chkMaximizedEcecute', $flags).GetValue($reloaded, $null).Checked) 'Startup option was not restored.'
     $applyStartup.Invoke($reloaded, @()) | Out-Null
