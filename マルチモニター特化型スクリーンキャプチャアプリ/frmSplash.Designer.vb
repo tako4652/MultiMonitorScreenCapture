@@ -28,9 +28,11 @@ Partial Class frmSplash
         Me.rtbShotcuts = New System.Windows.Forms.RichTextBox()
         Me.lblStatus = New System.Windows.Forms.Label()
         Me.picSepalator = New System.Windows.Forms.PictureBox()
+        Me.PictureBox1 = New System.Windows.Forms.PictureBox()
         CType(Me.picApplicationImage, System.ComponentModel.ISupportInitialize).BeginInit()
         Me.TableLayoutPanel1.SuspendLayout()
         CType(Me.picSepalator, System.ComponentModel.ISupportInitialize).BeginInit()
+        CType(Me.PictureBox1, System.ComponentModel.ISupportInitialize).BeginInit()
         Me.SuspendLayout()
         '
         'picApplicationImage
@@ -38,7 +40,7 @@ Partial Class frmSplash
         Me.picApplicationImage.Image = Global.マルチモニター特化型スクリーンキャプチャアプリ.My.Resources.Resources.ChatGPT_画像_2026年12月11日_22_42_47_4
         Me.picApplicationImage.Location = New System.Drawing.Point(12, 12)
         Me.picApplicationImage.Name = "picApplicationImage"
-        Me.picApplicationImage.Size = New System.Drawing.Size(262, 262)
+        Me.picApplicationImage.Size = New System.Drawing.Size(269, 282)
         Me.picApplicationImage.SizeMode = System.Windows.Forms.PictureBoxSizeMode.Zoom
         Me.picApplicationImage.TabIndex = 0
         Me.picApplicationImage.TabStop = False
@@ -47,29 +49,31 @@ Partial Class frmSplash
         '
         Me.TableLayoutPanel1.ColumnCount = 1
         Me.TableLayoutPanel1.ColumnStyles.Add(New System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100.0!))
-        Me.TableLayoutPanel1.Controls.Add(Me.lblLicense, 0, 3)
+        Me.TableLayoutPanel1.Controls.Add(Me.lblLicense, 0, 4)
         Me.TableLayoutPanel1.Controls.Add(Me.rtbShotcuts, 0, 2)
         Me.TableLayoutPanel1.Controls.Add(Me.lblStatus, 0, 0)
         Me.TableLayoutPanel1.Controls.Add(Me.picSepalator, 0, 1)
+        Me.TableLayoutPanel1.Controls.Add(Me.PictureBox1, 0, 3)
         Me.TableLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Right
-        Me.TableLayoutPanel1.Location = New System.Drawing.Point(290, 0)
+        Me.TableLayoutPanel1.Location = New System.Drawing.Point(287, 0)
         Me.TableLayoutPanel1.Name = "TableLayoutPanel1"
-        Me.TableLayoutPanel1.RowCount = 4
+        Me.TableLayoutPanel1.RowCount = 5
         Me.TableLayoutPanel1.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 20.0!))
         Me.TableLayoutPanel1.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 3.0!))
         Me.TableLayoutPanel1.RowStyles.Add(New System.Windows.Forms.RowStyle())
+        Me.TableLayoutPanel1.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 3.0!))
         Me.TableLayoutPanel1.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 20.0!))
-        Me.TableLayoutPanel1.Size = New System.Drawing.Size(289, 286)
+        Me.TableLayoutPanel1.Size = New System.Drawing.Size(327, 320)
         Me.TableLayoutPanel1.TabIndex = 1
         '
         'lblLicense
         '
         Me.lblLicense.AutoSize = True
-        Me.lblLicense.Dock = System.Windows.Forms.DockStyle.Bottom
+        Me.lblLicense.Dock = System.Windows.Forms.DockStyle.Fill
         Me.lblLicense.Font = New System.Drawing.Font("MS UI Gothic", 9.75!, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, CType(128, Byte))
-        Me.lblLicense.Location = New System.Drawing.Point(3, 260)
+        Me.lblLicense.Location = New System.Drawing.Point(3, 262)
         Me.lblLicense.Name = "lblLicense"
-        Me.lblLicense.Size = New System.Drawing.Size(283, 26)
+        Me.lblLicense.Size = New System.Drawing.Size(321, 58)
         Me.lblLicense.TabIndex = 1
         Me.lblLicense.Text = "2026.12.13 DesignedAnd Programed By T.Asechi Powerd By CodeX And ChatGPT"
         Me.lblLicense.TextAlign = System.Drawing.ContentAlignment.BottomRight
@@ -81,7 +85,7 @@ Partial Class frmSplash
         Me.rtbShotcuts.Location = New System.Drawing.Point(3, 26)
         Me.rtbShotcuts.Name = "rtbShotcuts"
         Me.rtbShotcuts.ReadOnly = True
-        Me.rtbShotcuts.Size = New System.Drawing.Size(283, 222)
+        Me.rtbShotcuts.Size = New System.Drawing.Size(321, 230)
         Me.rtbShotcuts.TabIndex = 2
         Me.rtbShotcuts.Text = ""
         '
@@ -101,15 +105,25 @@ Partial Class frmSplash
         Me.picSepalator.Dock = System.Windows.Forms.DockStyle.Fill
         Me.picSepalator.Location = New System.Drawing.Point(3, 23)
         Me.picSepalator.Name = "picSepalator"
-        Me.picSepalator.Size = New System.Drawing.Size(283, 1)
+        Me.picSepalator.Size = New System.Drawing.Size(321, 1)
         Me.picSepalator.TabIndex = 3
         Me.picSepalator.TabStop = False
+        '
+        'PictureBox1
+        '
+        Me.PictureBox1.BackColor = System.Drawing.Color.Black
+        Me.PictureBox1.Dock = System.Windows.Forms.DockStyle.Fill
+        Me.PictureBox1.Location = New System.Drawing.Point(3, 262)
+        Me.PictureBox1.Name = "PictureBox1"
+        Me.PictureBox1.Size = New System.Drawing.Size(321, 1)
+        Me.PictureBox1.TabIndex = 4
+        Me.PictureBox1.TabStop = False
         '
         'frmSplash
         '
         Me.AutoScaleDimensions = New System.Drawing.SizeF(6.0!, 12.0!)
         Me.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font
-        Me.ClientSize = New System.Drawing.Size(579, 286)
+        Me.ClientSize = New System.Drawing.Size(614, 320)
         Me.ControlBox = False
         Me.Controls.Add(Me.picApplicationImage)
         Me.Controls.Add(Me.TableLayoutPanel1)
@@ -124,6 +138,7 @@ Partial Class frmSplash
         Me.TableLayoutPanel1.ResumeLayout(False)
         Me.TableLayoutPanel1.PerformLayout()
         CType(Me.picSepalator, System.ComponentModel.ISupportInitialize).EndInit()
+        CType(Me.PictureBox1, System.ComponentModel.ISupportInitialize).EndInit()
         Me.ResumeLayout(False)
 
     End Sub
@@ -134,4 +149,5 @@ Partial Class frmSplash
     Friend WithEvents lblStatus As Label
     Friend WithEvents rtbShotcuts As RichTextBox
     Friend WithEvents picSepalator As PictureBox
+    Friend WithEvents PictureBox1 As PictureBox
 End Class

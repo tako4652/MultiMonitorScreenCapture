@@ -81,7 +81,9 @@
     <Compile Include="frmSplash.Designer.vb">
       <DependentUpon>frmSplash.vb</DependentUpon>
     </Compile>
-    <Compile Include="frmSplash.vb" />
+    <Compile Include="frmSplash.vb">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="MonitorAssignment.vb" />
     <Compile Include="RegionSelectionForm.vb">
       <SubType>Form</SubType>

@@ -100,9 +100,9 @@ Partial Class frmMain
         Me.mainLayout.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 64.0!))
         Me.mainLayout.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 36.0!))
         Me.mainLayout.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 32.0!))
-        Me.mainLayout.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 20.0!))
-        Me.mainLayout.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 20.0!))
-        Me.mainLayout.Size = New System.Drawing.Size(976, 565)
+        Me.mainLayout.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 32.0!))
+        Me.mainLayout.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 48.0!))
+        Me.mainLayout.Size = New System.Drawing.Size(901, 565)
         Me.mainLayout.TabIndex = 0
         '
         'TableLayoutPanel1
@@ -115,12 +115,12 @@ Partial Class frmMain
         Me.TableLayoutPanel1.Controls.Add(Me.FlowLayoutPanel4, 0, 1)
         Me.TableLayoutPanel1.Controls.Add(Me.FlowLayoutPanel5, 1, 1)
         Me.TableLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Fill
-        Me.TableLayoutPanel1.Location = New System.Drawing.Point(15, 384)
+        Me.TableLayoutPanel1.Location = New System.Drawing.Point(15, 344)
         Me.TableLayoutPanel1.Name = "TableLayoutPanel1"
         Me.TableLayoutPanel1.RowCount = 2
         Me.TableLayoutPanel1.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50.0!))
         Me.TableLayoutPanel1.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 50.0!))
-        Me.TableLayoutPanel1.Size = New System.Drawing.Size(946, 58)
+        Me.TableLayoutPanel1.Size = New System.Drawing.Size(871, 58)
         Me.TableLayoutPanel1.TabIndex = 19
         '
         'FlowLayoutPanel2
@@ -130,7 +130,7 @@ Partial Class frmMain
         Me.FlowLayoutPanel2.Dock = System.Windows.Forms.DockStyle.Fill
         Me.FlowLayoutPanel2.Location = New System.Drawing.Point(3, 3)
         Me.FlowLayoutPanel2.Name = "FlowLayoutPanel2"
-        Me.FlowLayoutPanel2.Size = New System.Drawing.Size(467, 23)
+        Me.FlowLayoutPanel2.Size = New System.Drawing.Size(429, 23)
         Me.FlowLayoutPanel2.TabIndex = 0
         '
         'lblFolderShortcut
@@ -159,9 +159,9 @@ Partial Class frmMain
         Me.FlowLayoutPanel3.Controls.Add(Me.lblBufferResetShortcut)
         Me.FlowLayoutPanel3.Controls.Add(Me.txtBufferResetShortcut)
         Me.FlowLayoutPanel3.Dock = System.Windows.Forms.DockStyle.Fill
-        Me.FlowLayoutPanel3.Location = New System.Drawing.Point(476, 3)
+        Me.FlowLayoutPanel3.Location = New System.Drawing.Point(438, 3)
         Me.FlowLayoutPanel3.Name = "FlowLayoutPanel3"
-        Me.FlowLayoutPanel3.Size = New System.Drawing.Size(467, 23)
+        Me.FlowLayoutPanel3.Size = New System.Drawing.Size(430, 23)
         Me.FlowLayoutPanel3.TabIndex = 1
         '
         'lblFolderShortcutState
@@ -202,7 +202,7 @@ Partial Class frmMain
         Me.FlowLayoutPanel4.Dock = System.Windows.Forms.DockStyle.Fill
         Me.FlowLayoutPanel4.Location = New System.Drawing.Point(3, 32)
         Me.FlowLayoutPanel4.Name = "FlowLayoutPanel4"
-        Me.FlowLayoutPanel4.Size = New System.Drawing.Size(467, 23)
+        Me.FlowLayoutPanel4.Size = New System.Drawing.Size(429, 23)
         Me.FlowLayoutPanel4.TabIndex = 2
         '
         'Label2
@@ -249,9 +249,9 @@ Partial Class frmMain
         Me.FlowLayoutPanel5.Controls.Add(Me.TextBox1)
         Me.FlowLayoutPanel5.Controls.Add(Me.Label7)
         Me.FlowLayoutPanel5.Dock = System.Windows.Forms.DockStyle.Fill
-        Me.FlowLayoutPanel5.Location = New System.Drawing.Point(476, 32)
+        Me.FlowLayoutPanel5.Location = New System.Drawing.Point(438, 32)
         Me.FlowLayoutPanel5.Name = "FlowLayoutPanel5"
-        Me.FlowLayoutPanel5.Size = New System.Drawing.Size(467, 23)
+        Me.FlowLayoutPanel5.Size = New System.Drawing.Size(430, 23)
         Me.FlowLayoutPanel5.TabIndex = 3
         '
         'Label6
@@ -288,7 +288,7 @@ Partial Class frmMain
         Me.lblInstructions.Dock = System.Windows.Forms.DockStyle.Fill
         Me.lblInstructions.Location = New System.Drawing.Point(15, 12)
         Me.lblInstructions.Name = "lblInstructions"
-        Me.lblInstructions.Size = New System.Drawing.Size(946, 40)
+        Me.lblInstructions.Size = New System.Drawing.Size(871, 40)
         Me.lblInstructions.TabIndex = 0
         Me.lblInstructions.Text = "撮影 → PNG保存 ＋ クリップボードコピー。キー欄を選び、希望の組み合わせを押してください。"
         '
@@ -303,7 +303,7 @@ Partial Class frmMain
         Me.grid.Location = New System.Drawing.Point(15, 55)
         Me.grid.Name = "grid"
         Me.grid.RowHeadersVisible = False
-        Me.grid.Size = New System.Drawing.Size(946, 283)
+        Me.grid.Size = New System.Drawing.Size(871, 243)
         Me.grid.TabIndex = 1
         '
         'Number
@@ -350,11 +350,11 @@ Partial Class frmMain
         Me.folderPanel.Controls.Add(Me.folder, 1, 0)
         Me.folderPanel.Controls.Add(Me.btnBrowse, 2, 0)
         Me.folderPanel.Dock = System.Windows.Forms.DockStyle.Fill
-        Me.folderPanel.Location = New System.Drawing.Point(15, 344)
+        Me.folderPanel.Location = New System.Drawing.Point(15, 304)
         Me.folderPanel.Name = "folderPanel"
         Me.folderPanel.RowCount = 1
         Me.folderPanel.RowStyles.Add(New System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100.0!))
-        Me.folderPanel.Size = New System.Drawing.Size(946, 34)
+        Me.folderPanel.Size = New System.Drawing.Size(871, 34)
         Me.folderPanel.TabIndex = 2
         '
         'lblFolder
@@ -371,13 +371,13 @@ Partial Class frmMain
         Me.folder.Dock = System.Windows.Forms.DockStyle.Fill
         Me.folder.Location = New System.Drawing.Point(68, 3)
         Me.folder.Name = "folder"
-        Me.folder.Size = New System.Drawing.Size(790, 19)
+        Me.folder.Size = New System.Drawing.Size(715, 19)
         Me.folder.TabIndex = 1
         '
         'btnBrowse
         '
         Me.btnBrowse.Dock = System.Windows.Forms.DockStyle.Fill
-        Me.btnBrowse.Location = New System.Drawing.Point(864, 3)
+        Me.btnBrowse.Location = New System.Drawing.Point(789, 3)
         Me.btnBrowse.Name = "btnBrowse"
         Me.btnBrowse.Size = New System.Drawing.Size(79, 28)
         Me.btnBrowse.TabIndex = 2
@@ -391,9 +391,9 @@ Partial Class frmMain
         Me.buttons.Controls.Add(Me.btnRefresh)
         Me.buttons.Controls.Add(Me.btnFolderOpen)
         Me.buttons.Dock = System.Windows.Forms.DockStyle.Fill
-        Me.buttons.Location = New System.Drawing.Point(15, 448)
+        Me.buttons.Location = New System.Drawing.Point(15, 408)
         Me.buttons.Name = "buttons"
-        Me.buttons.Size = New System.Drawing.Size(946, 30)
+        Me.buttons.Size = New System.Drawing.Size(871, 30)
         Me.buttons.TabIndex = 3
         '
         'btnApply
@@ -438,9 +438,9 @@ Partial Class frmMain
         'status
         '
         Me.status.AutoEllipsis = True
-        Me.status.Location = New System.Drawing.Point(15, 513)
+        Me.status.Location = New System.Drawing.Point(15, 473)
         Me.status.Name = "status"
-        Me.status.Size = New System.Drawing.Size(946, 20)
+        Me.status.Size = New System.Drawing.Size(871, 20)
         Me.status.TabIndex = 4
         '
         'FlowLayoutPanel1
@@ -450,9 +450,9 @@ Partial Class frmMain
         Me.FlowLayoutPanel1.Controls.Add(Me.chkBufferClear)
         Me.FlowLayoutPanel1.Controls.Add(Me.chkMouseCursolEnable)
         Me.FlowLayoutPanel1.Dock = System.Windows.Forms.DockStyle.Fill
-        Me.FlowLayoutPanel1.Location = New System.Drawing.Point(15, 484)
+        Me.FlowLayoutPanel1.Location = New System.Drawing.Point(15, 444)
         Me.FlowLayoutPanel1.Name = "FlowLayoutPanel1"
-        Me.FlowLayoutPanel1.Size = New System.Drawing.Size(946, 26)
+        Me.FlowLayoutPanel1.Size = New System.Drawing.Size(871, 26)
         Me.FlowLayoutPanel1.TabIndex = 5
         '
         'chkMaximizedEcecute
@@ -497,12 +497,13 @@ Partial Class frmMain
         '
         'lblLicense
         '
-        Me.lblLicense.Dock = System.Windows.Forms.DockStyle.Bottom
-        Me.lblLicense.Location = New System.Drawing.Point(15, 533)
+        Me.lblLicense.Dock = System.Windows.Forms.DockStyle.Fill
+        Me.lblLicense.Location = New System.Drawing.Point(15, 505)
         Me.lblLicense.Name = "lblLicense"
-        Me.lblLicense.Size = New System.Drawing.Size(946, 20)
+        Me.lblLicense.Size = New System.Drawing.Size(871, 48)
         Me.lblLicense.TabIndex = 6
-        Me.lblLicense.Text = "2026.12.14 DesignedAnd Programed By T.Asechi Powerd By CodeX And ChatGPT"
+        Me.lblLicense.Text = "2026.12.14 DesignedAnd Programed By T.Asechi Powerd By CodeX And ChatGPT" & Global.Microsoft.VisualBasic.ChrW(13) & Global.Microsoft.VisualBasic.ChrW(10) & "Copyrig" &
+    "ht (c) 2026 T.Asechi Licenced under the MIT License."
         Me.lblLicense.TextAlign = System.Drawing.ContentAlignment.BottomRight
         '
         'trayMenu
@@ -541,7 +542,7 @@ Partial Class frmMain
         '
         Me.AutoScaleDimensions = New System.Drawing.SizeF(6.0!, 12.0!)
         Me.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font
-        Me.ClientSize = New System.Drawing.Size(976, 565)
+        Me.ClientSize = New System.Drawing.Size(901, 565)
         Me.Controls.Add(Me.mainLayout)
         Me.Icon = CType(resources.GetObject("$this.Icon"), System.Drawing.Icon)
         Me.MinimumSize = New System.Drawing.Size(900, 460)

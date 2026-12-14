@@ -33,7 +33,7 @@ Public Class frmMain
 
     Private Const ApplicationTitle As String = "マルチモニター特化型スクリーンキャプチャ　Ver.0.95"
     Private Const ApplicationVersion As String = "0.95"
-    Private Const License As String = "2026.12.14 Designed And Programed By T.Asechi Powerd By CodeX And ChatGPT"
+    Private Const License As String = "2026.12.14 Designed and Programmed By T. Asechi Powered By CodeX And ChatGPT" & vbCrLf & "Copyright (c) 2026 T. Asechi" & vbCrLf & "Licensed under the MIT License."
 
     Private Const SplashDispDelay As Integer = 5000
     Private Const OpenFolderHotKeyId As Integer = 200
